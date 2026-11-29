@@ -9,10 +9,15 @@ function makeMap(){map=Array.from({length:mapSize},()=>Array(mapSize).fill(0));f
 makeMap();
 function wall(x,y){return map[Math.floor(y)]?.[Math.floor(x)]!==0}
 function cast(px,py,angle){let dx=Math.cos(angle),dy=Math.sin(angle);for(let d=.02;d<22;d+=.025){let x=px+dx*d,y=py+dy*d;if(wall(x,y))return d}return 22}
-function start(net=false){started=true;solo=!net;menu.classList.add('hidden');hud.classList.remove('hidden');canvas.requestPointerLock?.();if(net)connect()}
+function start(net=false){started=true;solo=!net;menu.classList.add('hidden');hud.classList.remove('hidden');if(matchMedia('(pointer:coarse)').matches||innerWidth<=900)document.getElementById('mobile').classList.remove('hidden');else canvas.requestPointerLock?.();if(net)connect()}
 document.getElementById('solo').onclick=()=>start(false);document.getElementById('host').onclick=()=>start(true);document.getElementById('join').onclick=()=>start(true);
 addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyC')toggleCraft();if(e.code==='KeyE')gather();if(e.code==='KeyB')build()});addEventListener('keyup',e=>keys[e.code]=false);
-canvas.addEventListener('click',()=>{if(started&&document.pointerLockElement===null)canvas.requestPointerLock?.()});addEventListener('mousemove',e=>{if(document.pointerLockElement&&started)player.a+=e.movementX*.002});canvas.addEventListener('mousedown',()=>{mouse=true;shoot()});addEventListener('mouseup',()=>mouse=false);
+canvas.addEventListener('click',e=>{if(started&&e.pointerType!=='touch'&&document.pointerLockElement===null)canvas.requestPointerLock?.()});addEventListener('mousemove',e=>{if(document.pointerLockElement&&started)player.a+=e.movementX*.002});canvas.addEventListener('mousedown',e=>{if(e.button===0){mouse=true;shoot()}});addEventListener('mouseup',()=>mouse=false);
+ let touchAimId=null,touchAimX=0;
+ canvas.addEventListener('pointerdown',e=>{if(!started||e.pointerType!=='touch'||e.target!==canvas)return;touchAimId=e.pointerId;touchAimX=e.clientX;canvas.setPointerCapture?.(e.pointerId);e.preventDefault()});
+ canvas.addEventListener('pointermove',e=>{if(e.pointerId!==touchAimId)return;player.a+=(e.clientX-touchAimX)*.006;touchAimX=e.clientX;e.preventDefault()});
+ function endTouchAim(e){if(e.pointerId===touchAimId){touchAimId=null;e.preventDefault()}}
+ canvas.addEventListener('pointerup',endTouchAim);canvas.addEventListener('pointercancel',endTouchAim);
 function shoot(){if(performance.now()-lastShot<220)return;lastShot=performance.now();if(player.ammo<=0){toast('Sem munição');return}player.ammo--;ctxSave();let best=null,bestD=99;for(const z of zombies){let dx=z.x-player.x,dy=z.y-player.y,d=Math.hypot(dx,dy),ang=Math.atan2(dy,dx)-player.a;if(Math.abs(Math.atan2(Math.sin(ang),Math.cos(ang)))<.055&&d<10&&d<bestD){best=z;bestD=d}}if(best){best.hp-=35;if(best.hp<=0){let i=zombies.indexOf(best);zombies.splice(i,1);toast('INIMIGO NEUTRALIZADO')}}shots.push({life:.12})}
 function ctxSave(){ } // reserved
 function gather(){let best=null,d0=.95;for(const r of resources)if(!r.got){let d=Math.hypot(r.x-player.x,r.y-player.y);if(d<d0){d0=d;best=r}}if(best){best.got=true;player[best.type]++;toast('Coletou '+({wood:'madeira',stone:'pedra',fiber:'fibra'}[best.type]))}}
@@ -72,9 +77,38 @@ function render(){
   if(shots.length){ctx.fillStyle='#ffd89b';ctx.beginPath();ctx.arc(W/2,H/2,5*DPR,0,7);ctx.fill()}
   updatePrompt();updateHUD();
 }
-function updatePrompt(){let near='';for(const r of resources)if(!r.got&&Math.hypot(r.x-player.x,r.y-player.y)<1){near='[E] PEGAR '+r.type.toUpper;break}document.getElementById('prompt').textContent=near}
+function drawPerson(x,y,size,type,phase){
+ const s=Math.max(2,size),zombie=type==='zombie';
+ ctx.save();ctx.translate(x,y+Math.sin(phase*3)*s*.015);
+ ctx.fillStyle=zombie?'#171c19':'#26333a';ctx.beginPath();ctx.ellipse(0,s*.38,s*.18,s*.06,0,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle=zombie?'#56604c':'#5b746f';ctx.fillRect(-s*.12,-s*.05,s*.24,s*.42);
+ ctx.fillStyle=zombie?'#76806a':'#a08c70';ctx.beginPath();ctx.arc(0,-s*.16,s*.105,0,Math.PI*2);ctx.fill();
+ ctx.strokeStyle=zombie?'#343a31':'#1c2526';ctx.lineWidth=Math.max(2,s*.065);ctx.beginPath();ctx.moveTo(-s*.09,s*.35);ctx.lineTo(-s*.14,s*.58);ctx.moveTo(s*.09,s*.35);ctx.lineTo(s*.14,s*.58);ctx.stroke();
+ if(zombie){ctx.fillStyle='#bd503e';ctx.fillRect(-s*.065,-s*.18,s*.035,s*.025);ctx.fillRect(s*.03,-s*.18,s*.035,s*.025)}
+ ctx.restore();
+}
+function drawWood(x,y,size){ctx.save();ctx.translate(x,y);ctx.fillStyle='#463426';ctx.beginPath();ctx.ellipse(0,0,size*.55,size*.3,-.25,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#9a7046';ctx.lineWidth=Math.max(2,size*.12);ctx.beginPath();ctx.moveTo(-size*.35,size*.08);ctx.lineTo(size*.35,-size*.08);ctx.stroke();ctx.restore()}
+function drawStone(x,y,size){ctx.save();ctx.translate(x,y);ctx.fillStyle='#77796d';ctx.beginPath();ctx.moveTo(-size*.48,size*.2);ctx.lineTo(-size*.28,-size*.28);ctx.lineTo(size*.05,-size*.4);ctx.lineTo(size*.42,-size*.08);ctx.lineTo(size*.32,size*.3);ctx.closePath();ctx.fill();ctx.strokeStyle='#b4b39c';ctx.lineWidth=Math.max(1,size*.035);ctx.stroke();ctx.restore()}
+function drawFiber(x,y,size){ctx.save();ctx.translate(x,y);ctx.strokeStyle='#89905b';ctx.lineWidth=Math.max(2,size*.09);for(let i=-1;i<=1;i++){ctx.beginPath();ctx.moveTo(i*size*.18,size*.28);ctx.quadraticCurveTo(i*size*.35,-size*.05,i*size*.12,-size*.38);ctx.stroke()}ctx.restore()}
+function drawWall(x,y,size){ctx.save();ctx.fillStyle='#514334';ctx.fillRect(x-size*.32,y-size*.48,size*.64,size*.8);ctx.strokeStyle='#94764e';ctx.lineWidth=Math.max(2,size*.035);for(let i=-1;i<=1;i++){ctx.beginPath();ctx.moveTo(x+i*size*.19,y-size*.48);ctx.lineTo(x+i*size*.19,y+size*.3);ctx.stroke()}ctx.restore()}
+function drawCamp(x,y,size){ctx.save();ctx.fillStyle='#28251d';ctx.beginPath();ctx.ellipse(x,y+size*.12,size*.35,size*.12,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#e07a36';ctx.beginPath();ctx.moveTo(x,y-size*.42);ctx.quadraticCurveTo(x+size*.28,y-size*.06,x,y+size*.12);ctx.quadraticCurveTo(x-size*.3,y-size*.08,x,y-size*.42);ctx.fill();ctx.fillStyle='#ffd27a';ctx.beginPath();ctx.moveTo(x,y-size*.22);ctx.quadraticCurveTo(x+size*.12,y-size*.02,x,y+size*.05);ctx.quadraticCurveTo(x-size*.12,y-size*.02,x,y-size*.22);ctx.fill();ctx.restore()}
+function updatePrompt(){let near='';for(const r of resources)if(!r.got&&Math.hypot(r.x-player.x,r.y-player.y)<1){near='[E] PEGAR '+r.type.toUpperCase();break}document.getElementById('prompt').textContent=near}
 function updateHUD(){document.getElementById('hpnum').textContent=Math.ceil(player.hp);document.getElementById('health').value=player.hp;document.getElementById('hunger').value=player.hunger;document.getElementById('wood').textContent=player.wood;document.getElementById('stone').textContent=player.stone;document.getElementById('fiber').textContent=player.fiber;document.getElementById('ammoNum').textContent=player.ammo+' / '+player.clip;let deg=(player.a*180/Math.PI+90)%360;if(deg<0)deg+=360;let dirs=['L','NO','N','NE','E','SE','S','SW','O'];document.getElementById('heading').textContent=dirs[Math.round(deg/45)%8]}
 function loop(t){let dt=Math.min(.033,(t-last)/1000||0);last=t;update(dt);render();requestAnimationFrame(loop)}requestAnimationFrame(loop);
-// mobile controls
-document.querySelectorAll('[data-key]').forEach(b=>{let code=b.dataset.key;let on=e=>{e.prevent;keys[code]=true},off=e=>{e.prevent;keys[code]=false};b.addEventListener('touchstart',on);b.addEventListener('touchend',off)});document.getElementById('shoot').addEventListener('touchstart',e=>{e.prevent;shoot()});
+// Mobile touch controls: hold movement, drag the world to look, and tap actions.
+document.querySelectorAll('#mobile [data-key]').forEach(button=>{
+ const code=button.dataset.key;
+ const press=e=>{e.preventDefault();keys[code]=true;button.setPointerCapture?.(e.pointerId)};
+ const release=e=>{e.preventDefault();keys[code]=false};
+ button.addEventListener('pointerdown',press);
+ button.addEventListener('pointerup',release);
+ button.addEventListener('pointercancel',release);
+ button.addEventListener('lostpointercapture',release);
+});
+const bindAction=(id,action)=>{
+ document.getElementById(id).addEventListener('pointerdown',e=>{e.preventDefault();action()});
+};
+bindAction('shoot',shoot);
+bindAction('collectMobile',gather);
+bindAction('craftMobile',toggleCraft);
 })();
