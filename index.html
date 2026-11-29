@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Projeto Hephaistos</title>
+<style>
+*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#05090a;color:#dfffea;font-family:"Courier New",monospace}canvas{display:block;width:100%;height:100%;image-rendering:auto}.hud{position:fixed;inset:0;pointer-events:none}.top{position:absolute;top:16px;left:16px;right:16px;display:flex;justify-content:space-between}.panel{background:rgba(5,18,17,.86);border:1px solid rgba(104,255,199,.32);box-shadow:0 0 18px rgba(42,255,174,.08);padding:9px 12px}.title{color:#86ffcb;font-weight:bold;font-size:12px;letter-spacing:2px}.bar{width:210px;height:8px;border:1px solid #79dcb1;margin-top:7px;background:#101817}.fill{height:100%;background:#69e7ac;width:100%;box-shadow:0 0 8px #69e7ac}.right{text-align:right}.objective{position:absolute;bottom:24px;left:50%;transform:translateX(-50%);min-width:min(520px,calc(100% - 32px));text-align:center}.objective b{color:#aaffd7}.fade{position:fixed;inset:0;background:#020404;opacity:0;pointer-events:none;transition:opacity .8s}.dialog{position:absolute;left:50%;bottom:118px;transform:translateX(-50%);width:min(650px,calc(100% - 32px));display:none;pointer-events:auto}.dialog .speaker{color:#77ffc5;font-size:11px;margin-bottom:6px}.dialog p{margin:0 0 10px;line-height:1.45}.dialog button{border:1px solid #69dba9;background:#0c211c;color:#cffff0;padding:9px 13px;font-family:inherit;cursor:pointer;margin-right:6px}.dialog button:hover{background:#18382f}.cover{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 60% 40%,#18332f 0,#081311 40%,#020505 78%);z-index:5}.cover-inner{text-align:center}.cover h1{font-size:clamp(32px,7vw,74px);letter-spacing:8px;margin:0;text-shadow:0 0 30px #58dba6}.cover h2{font-size:12px;color:#80b79e;letter-spacing:5px;margin:10px 0 40px}.cover button{pointer-events:auto;border:1px solid #83ffd0;background:rgba(8,28,23,.9);color:#ceffe9;padding:16px 34px;font-family:inherit;font-size:14px;letter-spacing:3px;cursor:pointer}.touch{position:absolute;bottom:18px;display:none;pointer-events:auto}.move{left:16px;width:132px;height:132px}.joy{position:absolute;width:132px;height:132px;border:1px solid rgba(126,255,203,.2);border-radius:50%;background:rgba(4,15,13,.35)}.knob{position:absolute;width:50px;height:50px;border-radius:50%;left:41px;top:41px;border:1px solid rgba(126,255,203,.5);background:rgba(70,170,135,.18)}.actions{right:16px}.action{width:72px;height:72px;border-radius:50%;border:1px solid rgba(126,255,203,.45);background:rgba(8,25,21,.75);color:#baffdf;font-family:inherit;font-size:11px}.action.scan{margin-right:70px;transform:translateY(-15px)}.action.fire{position:absolute;right:0;bottom:0}@media(pointer:coarse),(max-width:800px){.touch{display:block}.objective{bottom:8px}.top{top:8px}.bar{width:140px}.right{display:none}.dialog{bottom:150px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="fade" id="fade"></div>
+<div class="cover" id="cover"><div class="cover-inner"><h1>HEPHAISTOS</h1><h2>PROTOCOLO DE CONTENÇÃO</h2><button id="start">INICIAR TURNO</button></div></div>
+<div class="hud"><div class="top"><div class="panel"><div class="title">NÍVEL DE CONTAMINAÇÃO</div><div class="bar"><div class="fill" id="health"></div></div></div><div class="panel right"><div class="title" id="sector">SETOR C-4</div><div id="status">SISTEMAS ESTÁVEIS</div></div></div><div class="panel objective" id="objective"><b>OBJETIVO:</b> vá até a console principal</div><div class="dialog" id="dialog"><div class="speaker" id="speaker"></div><p id="speech"></p><div id="choices"></div></div><div class="touch move" id="move"><div class="joy"><div class="knob" id="knob"></div></div></div><div class="touch actions"><button class="action scan" id="scan">ESCANEAR</button><button class="action fire" id="fire">DISPARAR</button></div></div>
+<script>
+const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');let W,H,DPR;
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*DPR;canvas.height=H*DPR;canvas.style.width=W+'px';canvas.style.height=H+'px';ctx.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',resize);resize();
+const keys={},mouse={x:0,y:0,down:false};addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+canvas.addEventListener('mousemove',e=>{mouse.x=e.clientX;mouse.y=e.clientY});canvas.addEventListener('mousedown',()=>mouse.down=true);addEventListener('mouseup',()=>mouse.down=false);
+let started=false,stage=0,health=100,portalPulse=0,shake=0;const player={x:W*.28,y:H*.58,r:11,angle:0,inv:0};
+let enemies=[],bullets=[],particles=[],rooms=[],objectiveText='vá até a console principal';
+function buildWorld(){rooms=[{x:0,y:H*.42,w:W*.7,h:H*.36},{x:W*.7,y:H*.33,w:W*.3,h:H*.54},{x:W*.42,y:H*.18,w:W*.38,h:H*.24},{x:W*.42,y:H*.78,w:W*.38,h:H*.16}]}
+buildWorld();addEventListener('resize',buildWorld);
+function inCorridor(x,y){return rooms.some(r=>x>r.x&&x<r.x+r.w&&y>r.y&&y<r.y+r.h)}
+function makeEnemies(n){enemies=[];for(let i=0;i<n;i++){let x=W*(.72+Math.random()*.2),y=H*(.4+Math.random()*.4);enemies.push({x,y,r:13,hp:2,phase:Math.random()*6,hit:0})}}
+makeEnemies(3);
+function dialog(speaker,text,choices){const d=document.getElementById('dialog');document.getElementById('speaker').textContent=speaker;document.getElementById('speech').textContent=text;const ch=document.getElementById('choices');ch.innerHTML='';choices.forEach(c=>{const b=document.createElement('button');b.textContent=c.label;b.onclick=c.fn;ch.appendChild(b)});d.style.display='block'}
+function hideDialog(){document.getElementById('dialog').style.display='none'}
+function setObjective(t){objectiveText=t;document.getElementById('objective').innerHTML='<b>OBJETIVO:</b> '+t}
+function updateStatus(){document.getElementById('health').style.width=Math.max(0,health)+'%';document.getElementById('sector').textContent=stage<2?'SETOR C-4':stage<4?'SETOR C-7':'NÚCLEO';document.getElementById('status').textContent=health<35?'CONTAMINAÇÃO CRÍTICA':stage>=4?'FISSURA INSTÁVEL':'SISTEMAS EM ALERTA'}
+function shot(){bullets.push({x:player.x,y:player.y,vx:Math.cos(player.angle)*520,vy:Math.sin(player.angle)*520,life:1.2})}
+function start(){started=true;document.getElementById('cover').style.display='none';dialog('EU — ENGENHEIRO SÊNIOR','03:17. Os sensores marcam 400 microsieverts por hora. Mas não é radiação convencional. É como se o reator estivesse olhando para mim.',[{label:'Caminhar até o painel',fn:()=>{hideDialog();stage=1;setObjective('ative o painel de contenção')}}])}
+document.getElementById('start').onclick=start;
+function fireHeld(){if(!started)return;shot();mouse.down=false}
+document.getElementById('fire').onclick=fireHeld;document.getElementById('scan').onclick=()=>{if(!started)return;portalPulse=1;shake=3};
+let joyX=0,joyY=0,joyId=null;const moveEl=document.getElementById('move'),knob=document.getElementById('knob');
+function joy(e){let t=e.touches?.[0];if(!t)return;const r=moveEl.getBoundingClientRect(),cx=r.left+66,cy=r.top+66;let dx=t.clientX-cx,dy=t.clientY-cy;let d=Math.hypot(dx,dy)||1,max=42;dx*=Math.min(max,d)/d;dy*=Math.min(max,d)/d;joyX=dx/max;joyY=dy/max;knob.style.transform=`translate(${dx}px,${dy}px)`}
+moveEl.addEventListener('touchstart',e=>{e.prevent;joy(e)},{passive:false});moveEl.addEventListener('touchmove',e=>{e.preventDefault();joy(e)},{passive:false});moveEl.addEventListener('touchend',()=>{joyX=joyY=0;knob.style.transform=''});
+function loop(dt){dt=Math.min(dt,.033);if(started){let dx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+joyX,dy=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0)+joyY;let l=Math.hypot(dx,dy)||1;dx/=l;dy/=l;let nx=player.x+dx*180*dt,ny=player.y+dy*180*dt;if(inCorridor(nx,player.y))player.x=nx;if(inCorridor(player.x,ny))player.y=ny;if(mouse.down||keys[' ']){if(!player.cool||player.cool<=0){shot();player.cool=.18} }player.cool=Math.max(0,(player.cool||0)-dt);player.angle=Math.atan2(mouse.y-player.y,mouse.x-player.x);if(Math.abs(joyX)+Math.abs(joyY)>.1)player.angle=Math.atan2(joyY,joyX);player.inv=Math.max(0,player.inv-dt);}
+updateLogic(dt);draw();requestAnimationFrame(t=>loop((t-(loop.last||t))/1000));loop.last=performance.now()};
+let last=performance.now();function updateLogic(dt){portalPulse=Math.max(0,portalPulse-dt);shake=Math.max(0,shake-dt);if(!started)return;
+// objective transitions
+const cx=W*.68,cy=H*.55;if(stage===1&&player.x>W*.62&&player.y>H*.43&&player.y<H*.68){stage=2;hideDialog();dialog('CENTRAL DE CONTENÇÃO','A haste não responde. O núcleo abriu uma rachadura no espaço. EU SOU a única saída pela antecâmara.',[{label:'Autorizar purga manual',fn:()=>{hideDialog();stage=3;makeEnemies(5);setObjective('sobreviva às criaturas e alcance o núcleo');document.getElementById('fade').style.opacity=.25}}])}
+if(stage===3&&player.x>W*.42&&player.x<W*.8&&player.y>H*.18&&player.y<H*.42){stage=4;setObjective('retorne ao núcleo e feche o portal');dialog('Voz desconhecida','Você não causou isso, engenheiro. Esta usina sempre foi uma porta. Agora a porta sabe seu nome.',[{label:'Fechar o portal',fn:()=>{hideDialog();stage=5;health=Math.max(health,55);setObjective('retorne à sala de controle — encontre a chave')}}])}
+if(stage===5&&player.x<W*.38&&player.y>H*.42&&player.y<H*.72){stage=6;setObjective('nenhum caminho é o mesmo');dialog('SISTEMA NÚCLEO','Contenção restaurada em 12%. Existe uma rota alternativa: sacrificar a própria linha temporal.',[{label:'Entrar no portal',fn:()=>endGame(false)},{label:'Selar a usina',fn:()=>endGame(true)}])}
+// enemies
+for(let e of enemies){if(stage>=3){let a=Math.atan2(player.y-e.y,player.x-e.x);e.x+=Math.cos(a)*42*dt;e.y+=Math.sin(a)*42*dt;e.phase+=dt*3;if(Math.hypot(player.x-e.x,player.y-e.y)<e.r+player.r&&player.inv<=0){health-=12;player.inv=.8;shake=8} } }
+for(let b of bullets){b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt}for(let b of bullets){for(let e of enemies){if(b.life>0&&Math.hypot(b.x-e.x,b.y-e.y)<b.r+4){b.life=0;e.hp--;if(e.hp<=0){e.dead=true;for(let i=0;i<12;i++)particles.push({x:e.x,y:e.y,vx:(Math.random()-.5)*180,vy:(Math.random()-.5)*180,l:1})}}}}enemies=enemies.filter(e=>!e.dead);bullets=bullets.filter(b=>b.life>0);particles.forEach(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;p.l-=dt});particles=particles.filter(p=>p.l>0);if(health<=0){health=100;player.x=W*.28;player.y=H*.58;stage=Math.max(1,stage-1);setObjective('recupere o percurso até a fissura')}
+}
+function endGame(sacrifice){hideDialog();started=false;document.getElementById('fade').style.opacity=1;setTimeout(()=>{const c=document.getElementById('cover');c.style.display='flex';c.queryContent='';c.innerHTML=`<div class="cover-inner"><h1>${sacrifice?'ESCAPE':'RENASCIMENTO'}</h1><h2>${sacrifice?'A usina permanece. Todos os habitantes respiram.': 'A porta se fecha. Mas você continua ouvindo o outro lado.'}</h2><button onclick="location.reload()">NOVA JORNADA</button></div>`},700)}
+function draw(){ctx.save();if(shake>0)ctx.translate((Math.random()-0.5)*shake,(Math.random()-0.5)*shake);ctx.fillStyle='#07100f';ctx.fillRect(0,0,W,H);
+// grid and walls
+ctx.strokeStyle='rgba(82,160,132,.07)';ctx.lineWidth=1;for(let x=0;x<W;x+=48){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke()}for(let y=0;y<H;y+=48){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}
+for(let r of rooms){ctx.fillStyle='#0b1715';ctx.fillRect(r.x,r.y,r.w,r.h);ctx.strokeStyle='rgba(105,195,162,.28)';ctx.strokeRect(r.x+1,r.y+1,r.w-2,r.h-2)}
+// core room/portal
+let px=W*.82,py=H*.33+H*.27;ctx.save();ctx.translate(px,py);ctx.globalCompositeOperation='lighter';for(let i=7;i>0;i--){ctx.beginPath();ctx.ellipse(0,0,(38+i*6)*(1+portalPulse*.6),(90+i*3)*(1+portalPulse*.35),Math.sin(portalPulse*8+i)*.12,0,Math.PI*2);ctx.strokeStyle=`rgba(${80+i*15},${210+i*4},${180+i*8},${.08+i*.025})`;ctx.lineWidth=2;ctx.stroke()}ctx.restore();
+// console
+ctx.fillStyle='#17322c';ctx.fillRect(W*.66,H*.50,70,38);ctx.fillStyle='#62ffc2';ctx.fillRect(W*.66+8,H*.50+8,54,4);ctx.fillStyle='rgba(98,255,194,.18)';ctx.fillRect(W*.66+8,H*.50+16,54,14);
+// enemies
+for(let e of enemies){ctx.save();ctx.translate(e.x,e.y);ctx.rotate(e.phase);ctx.fillStyle=e.hit?'#fff':'#61d8ad';ctx.globalAlpha=.9;ctx.beginPath();for(let i=0;i<8;i++){let a=i*Math.PI/4,r=i%2?e.r*.55:e.r;ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r)}ctx.closePath();ctx.fill();ctx.strokeStyle='#a6ffe1';ctx.stroke();ctx.restore()}
+// bullets
+ctx.fillStyle='#baffdf';ctx.shadowColor='#77ffc7';ctx.shadowBlur=10;for(let b of bullets){ctx.beginPath();ctx.arc(b.x,b.y,3,0,7);ctx.fill()}ctx.shadowBlur=0;
+// particles
+for(let p of particles){ctx.fillStyle=`rgba(126,255,203,${p.l})`;ctx.fillRect(p.x,p.y,3,3)}
+// player
+ctx.save();ctx.translate(player.x,player.y);ctx.rotate(player.angle);ctx.fillStyle=player.inv>0?'#baffdf':'#d7f7e8';ctx.beginPath();ctx.moveTo(14,0);ctx.lineTo(-9,9);ctx.lineTo(-6,0);ctx.lineTo(-9,-9);ctx.closePath();ctx.fill();ctx.fillStyle='#54c99b';ctx.fillRect(-3,-3,12,6);ctx.restore();
+// warning lines
+ctx.fillStyle='rgba(255,82,82,.05)';ctx.fillRect(0,H*.41,W,H*.02);ctx.fillRect(W*.68,0,3,H);
+ctx.restore();}
+requestAnimationFrame(t=>loop((t-last)/1000));
+</script>
+</body>
+</html>
