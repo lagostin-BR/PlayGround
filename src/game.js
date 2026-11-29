@@ -1,0 +1,31 @@
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.164/build/three.module.js';
+const canvas=document.getElementById('c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x87aeb5);scene.fog=new THREE.Fog(0x87aeb5,100,430);
+const camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.1,800);
+scene.add(new THREE.HemisphereLight(0xddeeff,0x445b35,2));const sun=new THREE.DirectionalLight(0xfff0cc,2.3);sun.position.set(-70,100,40);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=sun.shadow.camera.bottom=-150;sun.shadow.camera.right=sun.shadow.camera.top=150;scene.add(sun);
+const mat=(c)=>new THREE.MeshStandardMaterial({color:c,roughness:.85});
+// terrain
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(900,900),mat(0x4f7d3c));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+const roadMat=mat(0x383a3a);const road=new THREE.Mesh(new THREE.PlaneGeometry(32,900),roadMat);road.rotation.x=-Math.PI/2;road.position.y=.02;road.receiveShadow=true;scene.add(road);
+// lane markings
+for(let z=-420;z<420;z+=12){const m=new THREE.Mesh(new THREE.PlaneGeometry(.35,6),mat(0xf1d768));m.rotation.x=-Math.PI/2;m.position.set(0,.045,z);scene.add(m)}
+// route branches, buildings and signs
+for(let z=-360;z<380;z+=55){if(Math.abs(z+60)<60)continue;const side=z%110<0?-1:1;const b=new THREE.Mesh(new THREE.BoxGeometry(18,10+(Math.abs(z)%40),22),mat([0xb89c78,0x9da9a3,0xc7bda4][Math.abs(z/55|0)%3]));b.position.set(side*(33+Math.abs(z%70)/2),b.geometry.parameters.height/2,z);b.castShadow=b.receiveShadow=true;scene.add(b);const roof=new THREE.Mesh(new THREE.BoxGeometry(19,1,23),mat(0x654a38));roof.position.set(b.position.x,b.position.y+b.geometry.parameters.height/2+.5,z);scene.add(roof)}
+// city sign
+const sign=new THREE.Mesh(new THREE.BoxGeometry(12,4,1),mat(0x1e5b87));sign.position.set(-10,5,-260);sign.castShadow=true;scene.add(sign);
+// truck group
+const truck=new THREE.Group();const cab=new THREE.Mesh(new THREE.BoxGeometry(5.2,5,6),mat(0xd9e5e8));cab.position.set(0,3.2,-2);cab.castShadow=true;truck.add(cab);const visor=new THREE.Mesh(new THREE.BoxGeometry(5.3,.8,1),mat(0x34515e));visor.position.set(0,5,-5);truck.add(visor);const trailer=new THREE.Mesh(new THREE.BoxGeometry(5.8,5.5,12),mat(0xe3d5b8));trailer.position.set(0,3,-10);trailer.castShadow=true;truck.add(trailer);const window=new THREE.Mesh(new THREE.BoxGeometry(4.5,1.8,.12),mat(0x79a3ad));window.position.set(0,4.2,-5.02);truck.add(window);for(const x of [-3,3])for(const z of [-4,-8,-13]){const wheel=new THREE.Mesh(new THREE.CylinderGeometry(1.05,1.05,.7,12),mat(0x161616));wheel.rotation.z=Math.PI/2;wheel.position.set(x,1.1,z);truck.add(wheel)}truck.position.set(0,0,25);scene.add(truck);
+// traffic cars
+const cars=[];for(let i=0;i<8;i++){const g=new THREE.Group();const body=new THREE.Mesh(new THREE.BoxGeometry(3.5,1.3,7),mat(i%2?0xa63b32:0x4d7294));body.position.y=1.1;body.castShadow=true;g.add(body);for(const x of [-1.8,1.8])for(const z of [-2,2]){const w=new THREE.Mesh(new THREE.CylinderGeometry(.55,.55,.5,10),mat(0x111111));w.rotation.z=Math.PI/2;w.position.set(x,.55,z);g.add(w)}g.position.set(i%2?-7:7,0,-100-i*55);cars.push(g);scene.add(g)}
+// palm-like trees
+for(let i=0;i<60;i++){const x=((i*47)%180)-90;if(Math.abs(x)<20)continue;const z=((i*73)%850)-425;const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.35,.55,5,7),mat(0x6c4a2e));trunk.position.set(x,2.5,z);scene.add(trunk);const leaf=new THREE.Mesh(new THREE.ConeGeometry(2.8,5,7),mat(i%3?0x2f6b32:0x397a3d));leaf.position.set(x,6,z);scene.add(leaf)}
+const keys={};addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);document.querySelectorAll('[data-key]').forEach(b=>{const k=b.dataset.key;const set=v=>keys[k]=v;b.pointerdown&&b.addEventListener('pointerdown',e=>set(true));b.addEventListener('pointerdown',e=>{set(true);e.preventDefault()});addEventListener('pointerup',()=>set(false));b.addEventListener('pointerleave',()=>set(false))});
+let speed=0,cargo=100,money=1250,distance=1.8,clock=0,last=performance.now();
+function update(t){const dt=Math.min((t-last)/1000,.05);last=t;clock+=dt;const accel=(keys.w||keys.arrowup||keys.up?.1:0);const brake=(keys.s||keys.arrowdown||keys.down?.1:0);if(accel)speed+=dt*16;if(brake)speed-=dt*25;if(!accel&&!brake)speed*=1-dt*.8;speed=THREE.MathUtils.clamp(speed,0,38);const steer=(keys.a||keys.arrowleft||keys.left?1:0)-(keys.d||keys.arrowright||keys.right?1:0);truck.position.x+=steer*dt*(4+speed*.16);truck.position.x=THREE.MathUtils.clamp(truck.position.x,-12,12);truck.rotation.y=-steer*.08;truck.position.z-=speed*dt;truck.position.z=THREE.MathUtils.clamp(truck.position.z,-380,70);if(truck.position.z===-380){truck.position.z=-380;truck.position.z+=0}
+for(const car of cars){car.position.z+=dt*(14+(car.position.x>0?3:0));if(car.position.z>truck.position.z+100)car.position.z=truck.position.z-300-Math.random()*150;if(Math.abs(car.position.z-truck.position.z)<6&&Math.abs(car.position.x-truck.position.x)<5.2){speed*=.88;cargo-=dt*8}}
+distance=THREE.MathUtils.clamp((truck.position.z+380)/225*1.8,0,1.8);camera.position.lerp(new THREE.Vector3(truck.position.x*.55,13,truck.position.z+25),.09);camera.lookAt(truck.position.x,2,truck.position.z-22);
+document.getElementById('speed').textContent=Math.round(speed*5)+' KM/H';document.getElementById('health').style.width=Math.max(0,cargo)+'%';document.getElementById('mission').innerHTML=truck.position.z<-300?'ENTREGA: <b>APROXIMAÇÃO FINAL</b>':'DESTINO: <b>São Roque</b> · '+distance.toFixed(1)+' KM';document.querySelector('.playerdot').style.transform=`translate(${-truck.position.x*1.5}px,${-(truck.position.z+380)*.12}px)`;
+if(truck.position.z< -370&&!document.body.class){} 
+requestAnimationFrame(update)}requestAnimationFrame(update);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
